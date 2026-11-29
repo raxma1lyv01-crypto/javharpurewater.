@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suv Yetkazish Tizimi</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; }
+    .container { max-width: 1150px; margin: 0 auto; padding: 20px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .stat-title { font-size: 13px; color: #94a3b8; }
+    .stat-val { font-size: 26px; font-weight: 700; margin-top: 6px; color: #38bdf8; }
+    input, select, button { padding: 10px 12px; border-radius: 9px; border: 1px solid #475569; font-size: 14px; }
+    input, select { background: #0f172a; color: #f8fafc; width: 100%; margin-bottom: 10px; }
+    button { background: #0284c7; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button:hover { background: #0369a1; }
+    button.success { background: #16a34a; }
+    button.secondary { background: #475569; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .b-new { background: #eab30822; color: #facc15; }
+    .b-assigned { background: #38bdf822; color: #38bdf8; }
+    .b-confirmed { background: #22c55e22; color: #4ade80; }
+    #map { height: 320px; border-radius: 12px; margin-bottom: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #334155; }
+    .hidden { display: none; }
+    .row-flex { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="authSection" class="card" style="max-width: 440px; margin: 40px auto;">
+      <h2>💧 Suv Yetkazish — Kirish</h2>
+      <label>Telefon raqam</label>
+      <input id="loginPhone" placeholder="+998909998877" />
+      <label>Parol</label>
+      <input id="loginPassword" type="password" placeholder="Parol" />
+      <button onclick="login()">Kirish</button>
+
+      <hr style="border-color:#334155; margin: 18px 0;" />
+      <h3>Yangi Mijoz / Haydovchi</h3>
+      <input id="regName" placeholder="Ism familiya" />
+      <input id="regPhone" placeholder="+998901234567" />
+      <input id="regPassword" type="password" placeholder="Parol" />
+      <select id="regRole">
+        <option value="customer">Mijoz</option>
+        <option value="driver">Haydovchi</option>
+      </select>
+      <button class="secondary" onclick="registerUser()">Ro'yxatdan o'tish</button>
+      <p id="authMsg" style="color:#f87171; font-size:13px; margin-top:10px;"></p>
+    </div>
+
+    <div id="appSection" class="hidden">
+      <div class="card row-flex">
+        <div>
+          <h2 style="margin:0;" id="welcomeTitle">Panel</h2>
+          <small style="color:#94a3b8;" id="userMeta"></small>
+        </div>
+        <button class="secondary" onclick="logout()">Chiqish</button>
+      </div>
+
+      <div id="customerStats" class="grid-4 hidden">
+        <div class="card"><div class="stat-title">Buyurtmalar soni</div><div class="stat-val" id="cTotalOrders">0</div></div>
+        <div class="card"><div class="stat-title">Olingan suvlar</div><div class="stat-val" id="cWaterTaken">0</div></div>
+        <div class="card"><div class="stat-title">Qaytarilgan idishlar</div><div class="stat-val" id="cReturned">0</div></div>
+        <div class="card"><div class="stat-title">Sizda qolgan idishlar</div><div class="stat-val" style="color:#facc15;" id="cRemaining">0</div></div>
+      </div>
+
+      <div id="dailyAnalysisSection" class="grid-4 hidden">
+        <div class="card"><div class="stat-title">Bugun olingan suv</div><div class="stat-val" id="dWaterTaken">0</div></div>
+        <div class="card"><div class="stat-title">Bugun qaytgan idish</div><div class="stat-val" style="color:#4ade80;" id="dReturned">0</div></div>
+        <div class="card"><div class="stat-title">Bugun qolgan idish farqi</div><div class="stat-val" style="color:#facc15;" id="dUnreturned">0</div></div>
+        <div class="card"><div class="stat-title">Bugungi tushum</div><div class="stat-val" id="dRevenue">0</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>🗺 Xarita</h3>
+          <div id="map"></div>
+          <small style="color:#94a3b8;" id="coordsText">Koordinata tanlanmagan</small>
+        </div>
+
+        <div id="orderFormCard" class="card hidden">
+          <h3>💧 Suv buyurtma berish</h3>
+          <label>Suv soni</label>
+          <input id="waterCount" type="number" min="1" value="1" />
+          <label>Manzil izohi</label>
+          <input id="addressText" placeholder="Uy, pod'ezd, kvartira" />
+          <p style="color:#38bdf8;" id="pricePreview">Summa: 18,000 so'm</p>
+          <button onclick="createOrder()">Buyurtma berish</button>
+        </div>
+
+        <div id="driverTipCard" class="card hidden">
+          <h3>🚚 Haydovchi paneli</h3>
+          <p style="color:#cbd5e1;">Yaqin manzillardagi buyurtmalarni <b>Band qilish</b> tugmasi bilan oling. Mijoz <b>Yetkazildi</b> bosgach, natija sizda va adminda ko'rinadi.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-flex" style="margin-bottom:10px;">
+          <h3 style="margin:0;">📦 Buyurtmalar</h3>
+          <button class="secondary" onclick="loadDashboard()">Yangilash</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Mijoz</th><th>Suv</th><th>Manzil</th><th>Holat</th><th>Haydovchi</th><th>Amal</th></tr>
+            </thead>
+            <tbody id="ordersBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="customersTableCard" class="card hidden">
+        <h3>👥 Mijozlar buyurtma va qolgan idishlar hisobi</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Mijoz</th><th>Telefon</th><th>Buyurtmalar</th><th>Olingan suv</th><th>Qaytarilgan</th><th>Qolgan idish</th></tr>
+            </thead>
+            <tbody id="customersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API_BASE = "/.netlify/functions/api";
+    let currentUser = JSON.parse(localStorage.getItem("suv_user") || "null");
+    let waterPrice = 18000;
+    let map, marker, selectedLat = 40.1158, selectedLng = 67.8422;
+
+    function initMap(orders = []) {
+      if (!map) {
+        map = L.map("map").setView([selectedLat, selectedLng], 13);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(map);
+        marker = L.marker([selectedLat, selectedLng], { draggable: true }).addTo(map);
+        updateCoords(selectedLat, selectedLng);
+        map.on("click", (e) => {
+          selectedLat = e.latlng.lat;
+          selectedLng = e.latlng.lng;
+          marker.setLatLng([selectedLat, selectedLng]);
+          updateCoords(selectedLat, selectedLng);
+        });
+        marker.on("dragend", () => {
+          const p = marker.getLatLng();
+          selectedLat = p.lat;
+          selectedLng = p.lng;
+          updateCoords(selectedLat, selectedLng);
+        });
+      }
+      orders.forEach((o) => {
+        if (o.lat && o.lng) {
+          L.circleMarker([o.lat, o.lng], { radius: 7 }).addTo(map)
+            .bindPopup(`#${o.id} — ${o.customer_name || "Mijoz"} (${o.water_count} suv)`);
+        }
+      });
+    }
+
+    function updateCoords(lat, lng) {
+      document.getElementById("coordsText").textContent = `Koordinata: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    }
+
+    document.getElementById("waterCount")?.addEventListener("input", (e) => {
+      const cnt = Math.max(1, Number(e.target.value || 1));
+      document.getElementById("pricePreview").textContent = `Summa: ${(cnt * waterPrice).toLocaleString()} so'm`;
+    });
+
+    async function login() {
+      const phone = document.getElementById("loginPhone").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const res = await fetch(`${API_BASE}/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("authMsg").textContent = data.error || "Xato";
+        return;
+      }
+      currentUser = data.user;
+      waterPrice = data.waterPrice || 18000;
+      localStorage.setItem("suv_user", JSON.stringify(currentUser));
+      showApp();
+    }
+
+    async function registerUser() {
+      const full_name = document.getElementById("regName").value.trim();
+      const phone = document.getElementById("regPhone").value.trim();
+      const password = document.getElementById("regPassword").value;
+      const role = document.getElementById("regRole").value;
+      const res = await fetch(`${API_BASE}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ full_name, phone, password, role })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("authMsg").textContent = data.error || "Xato";
+        return;
+      }
+      document.getElementById("authMsg").style.color = "#4ade80";
+      document.getElementById("authMsg").textContent = "Saqlandi! Endi kiring.";
+    }
+
+    function logout() {
+      localStorage.removeItem("suv_user");
+      currentUser = null;
+      location.reload();
+    }
+
+    function showApp() {
+      document.getElementById("authSection").classList.add("hidden");
+      document.getElementById("appSection").classList.remove("hidden");
+      loadDashboard();
+    }
+
+    async function loadDashboard() {
+      if (!currentUser) return;
+      const res = await fetch(`${API_BASE}/dashboard?userId=${currentUser.id}&role=${currentUser.role}`);
+      const data = await res.json();
+      if (!res.ok) return;
+
+      waterPrice = data.waterPrice || 18000;
+      const u = data.user || currentUser;
+      document.getElementById("welcomeTitle").textContent = `${u.full_name} (${u.role.toUpperCase()})`;
+      document.getElementById("userMeta").textContent = `Tel: ${u.phone || "-"} | 1 suv: ${waterPrice.toLocaleString()} so'm`;
+
+      document.getElementById("customerStats").classList.toggle("hidden", u.role !== "customer");
+      document.getElementById("orderFormCard").classList.toggle("hidden", u.role !== "customer");
+      document.getElementById("driverTipCard").classList.toggle("hidden", u.role !== "driver");
+      document.getElementById("dailyAnalysisSection").classList.toggle("hidden", u.role === "customer");
+      document.getElementById("customersTableCard").classList.toggle("hidden", u.role !== "admin");
+
+      if (u.role === "customer") {
+        document.getElementById("cTotalOrders").textContent = u.total_orders ?? 0;
+        document.getElementById("cWaterTaken").textContent = u.total_water_taken ?? 0;
+        document.getElementById("cReturned").textContent = u.returned_bottles ?? 0;
+        document.getElementById("cRemaining").textContent = u.remaining_bottles ?? 0;
+      }
+
+      if (data.dailyAnalysis && u.role !== "customer") {
+        document.getElementById("dWaterTaken").textContent = data.dailyAnalysis.today_water_taken;
+        document.getElementById("dReturned").textContent = data.dailyAnalysis.today_returned_bottles;
+        document.getElementById("dUnreturned").textContent = data.dailyAnalysis.today_unreturned_bottles;
+        document.getElementById("dRevenue").textContent = `${data.dailyAnalysis.today_revenue.toLocaleString()} so'm`;
+      }
+
+      renderOrders(data.orders || [], u);
+      if (u.role === "admin") renderCustomers(data.customers || []);
+      initMap(data.orders || []);
+    }
+
+    function renderOrders(orders, u) {
+      const tbody = document.getElementById("ordersBody");
+      tbody.innerHTML = orders.map((o) => {
+        const badgeClass = o.status === "confirmed" ? "b-confirmed" : (o.status === "assigned" ? "b-assigned" : "b-new");
+        let actionBtn = "-";
+        if (u.role === "driver" && o.status === "new") {
+          actionBtn = `<button onclick="claimOrder(${o.id})">Band qilish</button>`;
+        } else if (u.role === "customer" && o.status !== "confirmed") {
+          actionBtn = `<button class="success" onclick="confirmDelivered(${o.id}, ${o.water_count})">Yetkazildi</button>`;
+        }
+        return `
+          <tr>
+            <td>#${o.id}</td>
+            <td>${o.customer_name || "-"}<br><small style="color:#94a3b8">${o.customer_phone || ""}</small></td>
+            <td><b>${o.water_count}</b> dona</td>
+            <td>${o.address_text || ""}<br><small style="color:#94a3b8">${Number(o.lat).toFixed(4)}, ${Number(o.lng).toFixed(4)}</small></td>
+            <td><span class="badge ${badgeClass}">${o.status}</span></td>
+            <td>${o.driver_name || "-"}</td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderCustomers(customers) {
+      const tbody = document.getElementById("customersBody");
+      tbody.innerHTML = customers.map((c) => `
+        <tr>
+          <td>${c.full_name}</td>
+          <td>${c.phone || "-"}</td>
+          <td><b>${c.total_orders}</b></td>
+          <td>${c.total_water_taken}</td>
+          <td>${c.returned_bottles}</td>
+          <td><b style="color:#facc15">${c.remaining_bottles}</b></td>
+        </tr>
+      `).join("");
+    }
+
+    async function createOrder() {
+      const water_count = Number(document.getElementById("waterCount").value || 1);
+      const address_text = document.getElementById("addressText").value.trim();
+      const res = await fetch(`${API_BASE}/orders/create`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customer_id: currentUser.id, water_count, lat: selectedLat, lng: selectedLng, address_text })
+      });
+      if (res.ok) {
+        alert("Buyurtma yuborildi!");
+        loadDashboard();
+      }
+    }
+
+    async function claimOrder(orderId) {
+      const res = await fetch(`${API_BASE}/orders/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: orderId, driver_id: currentUser.id, driver_name: currentUser.full_name })
+      });
+      if (res.ok) loadDashboard();
+    }
+
+    async function confirmDelivered(orderId, maxBottles) {
+      const retInput = prompt(`Nechta bo'sh idish qaytardingiz? (0 dan ${maxBottles} gacha):`, "0");
+      if (retInput === null) return;
+      const res = await fetch(`${API_BASE}/orders/confirm-delivered`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: orderId, returned_bottles: Number(retInput || 0) })
+      });
+      if (res.ok) {
+        alert("Yetkazilgani tasdiqlandi!");
+        loadDashboard();
+      }
+    }
+
+    if (currentUser) showApp();
+  </script>
+</body>
+</html>
